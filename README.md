@@ -1,17 +1,18 @@
-# React + Vite
+# MediCare — React + Vite
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Web mặc định dùng dữ liệu mock để chạy báo cáo, không cần bật BE.
 
-Currently, two official plugins are available:
+```sh
+npm install
+npm run dev
+```
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Mở `http://localhost:5173/login`. Đăng nhập bằng tài khoản mẫu `admin`, `doctor`, `staff` hoặc `patient`, cùng mật khẩu `123456`. Có thể dùng email hoặc số điện thoại của tài khoản mẫu. Dữ liệu được lưu trên trình duyệt.
 
-## React Compiler
+Khi cần nối lại BE, đặt `VITE_DEMO_MODE=false` trong `.env.local` rồi khởi động lại Vite. Chi tiết tích hợp BE được giữ tại [API_INTEGRATION.md](./API_INTEGRATION.md).
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
-# FE-Web-Java
+```sh
+npm run build
+npm run lint
+npm test
+```
