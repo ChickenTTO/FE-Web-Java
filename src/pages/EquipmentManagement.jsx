@@ -1,374 +1,591 @@
-// src/pages/EquipmentManagement.jsx
-import React, { useEffect, useState } from 'react';
-import { 
-  Wrench, Plus, Search, Edit3, Trash2, RefreshCw, 
-  X, CheckCircle, AlertTriangle, Activity 
-} from 'lucide-react';
-import { 
-  getEquipments, createEquipment, updateEquipment, 
-  deleteEquipment, updateEquipmentStatus 
-} from '../services/api';
+import { useState } from "react";
+import {
+  Edit3,
+  Trash2,
+  Activity,
+  AlertTriangle,
+  ClipboardList,
+} from "lucide-react";
+import { useClinic } from "../contexts/ClinicContext";
+import { useAuth } from "../contexts/AuthContext";
+import {
+  Heading,
+  Metrics,
+  DataTable,
+  Modal,
+  Field,
+  AddButton,
+} from "../components/ClinicUI";
+import { today, dateAfter, dateVN, uid } from "../services/clinicStore";
 
 const CATEGORY_OPTIONS = [
-  'Chẩn đoán hình ảnh', 
-  'Theo dõi bệnh nhân', 
-  'Hô hấp', 
-  'Tim mạch', 
-  'Phẫu thuật', 
-  'Xét nghiệm'
+  "Chẩn đoán hình ảnh",
+  "Theo dõi bệnh nhân",
+  "Hô hấp",
+  "Tim mạch",
+  "Phẫu thuật",
+  "Xét nghiệm",
+  "Nhãn khoa",
 ];
 
-const EMPTY_FORM = { name: '', code: '', category: '', status: 'Active', room: '' };
-
-// Visual-only: flat black outline for invalid fields (replaces Bootstrap red)
-const INVALID_STYLE = { borderColor: 'var(--color-carbon-black)', backgroundImage: 'none' };
-const INVALID_SELECT_STYLE = { borderColor: 'var(--color-carbon-black)' };
-const INVALID_FEEDBACK_STYLE = { color: 'var(--color-carbon-black)', fontWeight: 500, fontSize: 14 };
+const EMPTY_FORM = {
+  code: "",
+  name: "",
+  category: "",
+  manufacturer: "",
+  room: "",
+  status: "Active",
+  lastMaintenance: today(),
+  nextMaintenance: dateAfter(90),
+  notes: "",
+};
 
 export default function EquipmentManagement() {
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [filterStatus, setFilterStatus] = useState('');
-  
-  // State Modal & Form
-  const [showModal, setShowModal] = useState(false);
-  const [editItem, setEditItem] = useState(null); // null = Thêm mới, object = Chỉnh sửa
-  const [formData, setFormData] = useState(EMPTY_FORM);
-  const [formErrors, setFormErrors] = useState({});
-  const [submitting, setSubmitting] = useState(false);
+  const { db, commit } = useClinic();
+  const { user } = useAuth();
+  const items = db.equipment || [];
 
-  // Load danh sách thiết bị
-  const loadData = () => {
-    setLoading(true);
-    getEquipments()
-      .then(setItems)
-      .finally(() => setLoading(false));
-  };
+  const [filterCategory, setFilterCategory] = useState("");
+  const [filterStatus, setFilterStatus] = useState("");
+  const [editing, setEditing] = useState(null);
+  const [deleting, setDeleting] = useState(null);
+  const [logTargetId, setLogTargetId] = useState(null);
+  const [error, setError] = useState("");
 
-  useEffect(() => {
-    loadData();
-  }, []);
+  const activeCount = items.filter((e) => e.status === "Active").length;
+  const maintCount = items.filter((e) => e.status === "Maintenance").length;
+  const dueSoonCount = items.filter(
+    (e) => e.nextMaintenance && e.nextMaintenance <= dateAfter(30),
+  ).length;
 
-  // Lọc theo tìm kiếm và trạng thái
-  const filteredItems = items.filter((item) => {
-    const matchesSearch = 
-      item.name.toLowerCase().includes(search.toLowerCase()) ||
-      item.code.toLowerCase().includes(search.toLowerCase());
-    const matchesStatus = filterStatus ? item.status === filterStatus : true;
-    return matchesSearch && matchesStatus;
-  });
+  const rows = items.filter(
+    (item) =>
+      (!filterCategory || item.category === filterCategory) &&
+      (!filterStatus || item.status === filterStatus),
+  );
 
-  // Mở Modal Thêm Mới
-  const handleOpenCreate = () => {
-    setEditItem(null);
-    setFormData(EMPTY_FORM);
-    setFormErrors({});
-    setShowModal(true);
-  };
+  const logTarget = items.find((e) => e.id === logTargetId);
 
-  // Mở Modal Sửa
-  const handleOpenEdit = (item) => {
-    setEditItem(item);
-    setFormData({ ...item });
-    setFormErrors({});
-    setShowModal(true);
-  };
-
-  // Validation Form
-  const validateForm = () => {
-    const errs = {};
-    if (!formData.code.trim()) errs.code = 'Mã thiết bị là bắt buộc';
-    if (!formData.name.trim()) errs.name = 'Tên thiết bị là bắt buộc';
-    if (!formData.category) errs.category = 'Vui lòng chọn phân loại';
-    if (!formData.room.trim()) errs.room = 'Phòng trang bị là bắt buộc';
-    setFormErrors(errs);
-    return Object.keys(errs).length === 0;
-  };
-
-  // Submit Form (Thêm hoặc Sửa)
-  const handleSubmit = async (e) => {
+  function saveEquipment(e) {
     e.preventDefault();
-    if (!validateForm()) return;
-
-    setSubmitting(true);
+    setError("");
+    const f = Object.fromEntries(new FormData(e.currentTarget));
+    const eqCode = String(f.code || "").trim().toUpperCase();
+    const name = String(f.name || "").trim();
+    const room = String(f.room || "").trim();
+    if (!eqCode || !name || !f.category || !room) {
+      setError("Vui lòng điền đầy đủ Mã thiết bị, Tên, Phân loại và Phòng trang bị.");
+      return;
+    }
     try {
-      if (editItem) {
-        // Cập nhật
-        const updated = await updateEquipment(editItem.id, formData);
-        setItems((prev) => prev.map((x) => (x.id === editItem.id ? updated : x)));
-      } else {
-        // Thêm mới
-        const newItem = await createEquipment(formData);
-        setItems((prev) => [...prev, newItem]);
-      }
-      setShowModal(false);
+      commit(
+        (n) => {
+          n.equipment ||= [];
+          if (
+            n.equipment.some(
+              (x) => x.id !== editing.id && x.code.toUpperCase() === eqCode,
+            )
+          ) {
+            throw new Error("Mã thiết bị đã tồn tại trong hệ thống.");
+          }
+          const payload = {
+            ...editing,
+            id: editing.id || uid(),
+            code: eqCode,
+            name,
+            category: f.category,
+            manufacturer: String(f.manufacturer || "").trim(),
+            room,
+            status: f.status || "Active",
+            lastMaintenance: f.lastMaintenance || today(),
+            nextMaintenance: f.nextMaintenance || dateAfter(90),
+            notes: String(f.notes || "").trim(),
+            maintenanceLogs: editing.maintenanceLogs || [],
+          };
+          const idx = n.equipment.findIndex((x) => x.id === payload.id);
+          if (idx < 0) n.equipment.unshift(payload);
+          else n.equipment[idx] = payload;
+          n.auditLogs.unshift({
+            id: uid(),
+            userName: user?.fullName || user?.name || user?.username,
+            action: editing.id ? "EQUIPMENT_UPDATED" : "EQUIPMENT_CREATED",
+            at: new Date().toISOString(),
+            reason: `${eqCode} · ${name} (${payload.status})`,
+          });
+        },
+        editing.id ? "Đã cập nhật thiết bị y tế." : "Đã thêm thiết bị y tế mới.",
+      );
+      setEditing(null);
     } catch (err) {
-      alert('Có lỗi xảy ra khi lưu thiết bị!');
-    } finally {
-      setSubmitting(false);
+      setError(err.message);
     }
-  };
+  }
 
-  // Xóa thiết bị
-  const handleDelete = async (id, name) => {
-    if (window.confirm(`Bạn có chắc chắn muốn xóa thiết bị "${name}"?`)) {
-      try {
-        await deleteEquipment(id);
-        setItems((prev) => prev.filter((item) => item.id !== id));
-      } catch (err) {
-        alert('Có lỗi xảy ra khi xóa thiết bị!');
-      }
-    }
-  };
+  function toggleStatus(item) {
+    const nextStatus = item.status === "Active" ? "Maintenance" : "Active";
+    commit(
+      (n) => {
+        const target = n.equipment.find((x) => x.id === item.id);
+        if (!target) return;
+        target.status = nextStatus;
+        target.maintenanceLogs ||= [];
+        target.maintenanceLogs.unshift({
+          id: uid(),
+          at: new Date().toISOString(),
+          technician: user?.fullName || user?.name || "Kỹ thuật viên",
+          summary:
+            nextStatus === "Maintenance"
+              ? "Chuyển trạng thái sang Đang bảo trì"
+              : "Hoàn tất bảo trì, đưa lại vào hoạt động",
+          status: nextStatus,
+        });
+        n.auditLogs.unshift({
+          id: uid(),
+          userName: user?.fullName || user?.name || user?.username,
+          action: "EQUIPMENT_MAINTENANCE",
+          at: new Date().toISOString(),
+          reason: `Đổi trạng thái ${item.code} sang ${nextStatus === "Active" ? "Đang hoạt động" : "Đang bảo trì"}`,
+        });
+      },
+      `Đã chuyển ${item.code} sang ${nextStatus === "Active" ? "Đang hoạt động" : "Đang bảo trì"}.`,
+    );
+  }
 
-  // Đổi nhanh trạng thái
-  const handleToggleStatus = async (item) => {
-    const newStatus = item.status === 'Active' ? 'Maintenance' : 'Active';
-    const updated = await updateEquipmentStatus(item.id, newStatus);
-    setItems((prev) => prev.map((x) => (x.id === item.id ? updated : x)));
-  };
+  function confirmDelete() {
+    if (!deleting) return;
+    commit(
+      (n) => {
+        n.equipment = n.equipment.filter((x) => x.id !== deleting.id);
+        n.auditLogs.unshift({
+          id: uid(),
+          userName: user?.fullName || user?.name || user?.username,
+          action: "EQUIPMENT_DELETED",
+          at: new Date().toISOString(),
+          reason: `Xóa thiết bị ${deleting.code} · ${deleting.name}`,
+        });
+      },
+      `Đã xóa thiết bị ${deleting.code}.`,
+    );
+    setDeleting(null);
+  }
+
+  function addMaintenanceLog(e) {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.currentTarget));
+    const summary = String(f.summary || "").trim();
+    const technician = String(f.technician || "").trim();
+    if (!summary || !technician) return;
+    commit(
+      (n) => {
+        const target = n.equipment.find((x) => x.id === logTargetId);
+        if (!target) return;
+        target.status = f.status;
+        target.lastMaintenance = today();
+        if (f.nextMaintenance) target.nextMaintenance = f.nextMaintenance;
+        target.maintenanceLogs ||= [];
+        target.maintenanceLogs.unshift({
+          id: uid(),
+          at: new Date().toISOString(),
+          technician,
+          summary,
+          status: f.status,
+        });
+        n.auditLogs.unshift({
+          id: uid(),
+          userName: user?.fullName || user?.name || user?.username,
+          action: "EQUIPMENT_MAINTENANCE",
+          at: new Date().toISOString(),
+          reason: `Bảo trì ${target.code}: ${summary}`,
+        });
+      },
+      "Đã ghi nhận nhật ký bảo trì.",
+    );
+    e.currentTarget.reset();
+  }
 
   return (
-    <div className="container-fluid py-4">
-      {/* Header & Button */}
-      <div className="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
-        <div>
-          <h3 className="heading-title mb-1" style={{ fontSize: 'clamp(1.75rem, 3vw, 2.5rem)', color: 'var(--color-carbon-black)' }}>Quản Lý Thiết Bị Y Tế</h3>
-          <p className="fs-7 mb-0" style={{ fontSize: 16, color: 'var(--color-slate)' }}>Danh sách, bảo trì và cập nhật vị trí thiết bị trong bệnh viện</p>
-        </div>
-        <div className="d-flex gap-2">
-          <button className="btn btn-outline-secondary d-flex align-items-center gap-1" onClick={loadData}>
-            <RefreshCw size={16} /> Làm mới
-          </button>
-          <button className="btn btn-primary d-flex align-items-center gap-2" onClick={handleOpenCreate}>
-            <Plus size={18} /> Thêm thiết bị mới
-          </button>
-        </div>
-      </div>
+    <div className="clinic-page">
+      <Heading
+        eyebrow="MEDICARE / THIẾT BỊ Y TẾ"
+        title="Quản lý thiết bị y tế"
+        description="Theo dõi danh mục máy móc, vị trí phòng trang bị, trạng thái vận hành và lịch kiểm định bảo trì."
+        action={
+          <AddButton
+            onClick={() => {
+              setError("");
+              setEditing({ ...EMPTY_FORM });
+            }}
+          >
+            Thêm thiết bị mới
+          </AddButton>
+        }
+      />
 
-      {/* Card chứa Thanh tìm kiếm & Bộ lọc */}
-      <div className="card-custom mb-4">
-        <div className="card-body p-3">
-          <div className="row g-3">
-            <div className="col-12 col-md-6 col-lg-8">
-              <div className="input-group">
-                <span className="input-group-text bg-white border-end-0" style={{ borderWidth: 1.5, borderColor: 'var(--color-ash)' }}>
-                  <Search size={16} style={{ color: 'var(--color-slate)' }} />
-                </span>
-                <input
-                  type="text"
-                  className="form-control border-start-0 ps-0"
-                  placeholder="Tìm kiếm theo tên thiết bị hoặc mã thiết bị..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </div>
-            </div>
-            <div className="col-12 col-md-6 col-lg-4">
-              <select
-                className="form-select"
-                value={filterStatus}
-                onChange={(e) => setFilterStatus(e.target.value)}
+      <Metrics
+        items={[
+          ["Tổng thiết bị", items.length, "Được quản lý tập trung"],
+          ["Đang hoạt động", activeCount, "Sẵn sàng phục vụ khám chữa bệnh"],
+          ["Đang bảo trì", maintCount, "Tạm ngưng để hiệu chuẩn / sửa chữa"],
+          ["Sắp đến hạn kiểm định", dueSoonCount, "Trong 30 ngày tới"],
+        ]}
+      />
+
+      <DataTable
+        rows={rows}
+        searchPlaceholder="Tìm theo mã thiết bị, tên, hãng sản xuất, phòng..."
+        filters={
+          <>
+            <select
+              className="form-select"
+              aria-label="Lọc phân loại"
+              value={filterCategory}
+              onChange={(e) => setFilterCategory(e.target.value)}
+            >
+              <option value="">Tất cả phân loại</option>
+              {CATEGORY_OPTIONS.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+            <select
+              className="form-select"
+              aria-label="Lọc trạng thái"
+              value={filterStatus}
+              onChange={(e) => setFilterStatus(e.target.value)}
+            >
+              <option value="">Tất cả trạng thái</option>
+              <option value="Active">Đang hoạt động</option>
+              <option value="Maintenance">Đang bảo trì</option>
+            </select>
+          </>
+        }
+        columns={[
+          {
+            key: "code",
+            label: "Mã THB",
+            render: (r) => (
+              <code
+                className="mono-label"
+                style={{
+                  background: "#f3f3f3",
+                  color: "#1355b0",
+                  padding: "4px 8px",
+                  borderRadius: 6,
+                }}
               >
-                <option value="">-- Tất cả trạng thái --</option>
-                <option value="Active">Hoạt động (Active)</option>
-                <option value="Maintenance">Đang bảo trì (Maintenance)</option>
-              </select>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Bảng Danh Sách Thiết Bị (Bootstrap Responsive Table) */}
-      <div className="card-custom">
-        <div className="card-body p-0">
-          <div className="table-responsive">
-            <table className="table-custom align-middle mb-0">
-              <thead className="text-uppercase fs-7">
-                <tr>
-                  <th className="ps-4">Mã THB</th>
-                  <th>Tên Thiết Bị</th>
-                  <th>Phân Loại</th>
-                  <th>Phòng Trang Bị</th>
-                  <th>Trạng Thái</th>
-                  <th className="text-end pe-4">Thao Tác</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
-                  <tr>
-                    <td colSpan="6" className="text-center py-4">
-                      <div className="spinner-border spinner-border-sm text-primary me-2" />
-                      <span>Đang tải danh sách...</span>
-                    </td>
-                  </tr>
-                ) : filteredItems.length === 0 ? (
-                  <tr>
-                    <td colSpan="6" className="text-center py-4 text-muted">
-                      Không tìm thấy thiết bị nào phù hợp.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredItems.map((item) => (
-                    <tr key={item.id}>
-                      <td className="ps-4">
-                        <code className="mono-label" style={{ background: 'var(--color-mist-gray)', color: 'var(--color-carbon-black)', padding: '4px 8px', borderRadius: 4 }}>
-                          {item.code}
-                        </code>
-                      </td>
-                      <td style={{ fontWeight: 500, color: 'var(--color-carbon-black)' }}>{item.name}</td>
-                      <td>{item.category}</td>
-                      <td>{item.room}</td>
-                      <td>
-                        <button
-                          className={`badge-custom ${
-                            item.status === 'Active'
-                              ? 'badge-active'
-                              : 'badge-maintenance'
-                          }`}
-                          style={{ border: 0, cursor: 'pointer' }}
-                          onClick={() => handleToggleStatus(item)}
-                          title="Bấm để đổi nhanh trạng thái"
-                        >
-                          {item.status === 'Active' ? (
-                            <><Activity size={12} className="me-1" /> Đang hoạt động</>
-                          ) : (
-                            <><AlertTriangle size={12} className="me-1" /> Đang bảo trì</>
-                          )}
-                        </button>
-                      </td>
-                      <td className="text-end pe-4">
-                        <div className="btn-group btn-group-sm">
-                          <button
-                            className="btn btn-outline-primary"
-                            onClick={() => handleOpenEdit(item)}
-                            title="Chỉnh sửa"
-                          >
-                            <Edit3 size={14} /> Sửa
-                          </button>
-                          <button
-                            className="btn btn-outline-danger"
-                            onClick={() => handleDelete(item.id, item.name)}
-                            title="Xóa thiết bị"
-                          >
-                            <Trash2 size={14} /> Xóa
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
+                {r.code}
+              </code>
+            ),
+          },
+          {
+            key: "name",
+            label: "Tên thiết bị",
+            render: (r) => (
+              <div>
+                <strong>{r.name}</strong>
+                {r.manufacturer && (
+                  <div style={{ fontSize: 12, color: "#555" }}>
+                    {r.manufacturer}
+                  </div>
                 )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      {/* Bootstrap Modal Form Thêm / Sửa Thiết Bị */}
-      {showModal && (
-        <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }} tabIndex="-1">
-          <div className="modal-dialog modal-dialog-centered">
-            <div className="modal-content border-0">
-              <div className="modal-header" style={{ background: 'var(--color-carbon-black)', color: 'var(--color-paper-white)', borderBottom: 0 }}>
-                <h5 className="modal-title heading-title" style={{ fontSize: 20 }}>
-                  {editItem ? 'Chỉnh Sửa Thông Tin Thiết Bị' : 'Thêm Thiết Bị Y Tế Mới'}
-                </h5>
+              </div>
+            ),
+          },
+          { key: "category", label: "Phân loại" },
+          { key: "room", label: "Phòng" },
+          {
+            key: "nextMaintenance",
+            label: "Kiểm định kế tiếp",
+            render: (r) => dateVN(r.nextMaintenance),
+          },
+          {
+            key: "status",
+            label: "Trạng thái",
+            render: (r) => (
+              <button
+                type="button"
+                className={`clinic-badge border-0 ${r.status === "Active" ? "status-active" : "status-pending"}`}
+                style={{ cursor: "pointer" }}
+                onClick={() => toggleStatus(r)}
+                title="Bấm để đổi nhanh trạng thái"
+              >
+                {r.status === "Active" ? (
+                  <>
+                    <Activity size={12} className="me-1" /> Đang hoạt động
+                  </>
+                ) : (
+                  <>
+                    <AlertTriangle size={12} className="me-1" /> Đang bảo trì
+                  </>
+                )}
+              </button>
+            ),
+          },
+          {
+            key: "actions",
+            label: "Thao tác",
+            render: (r) => (
+              <div className="d-flex gap-1 flex-wrap">
                 <button
                   type="button"
-                  className="btn-close btn-close-white"
-                  onClick={() => setShowModal(false)}
-                />
+                  className="btn btn-light btn-sm d-inline-flex align-items-center gap-1"
+                  onClick={() => setLogTargetId(r.id)}
+                  title="Nhật ký bảo trì"
+                >
+                  <ClipboardList size={14} /> Bảo trì
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-light btn-sm"
+                  onClick={() => {
+                    setError("");
+                    setEditing(r);
+                  }}
+                  aria-label="Chỉnh sửa thiết bị"
+                >
+                  <Edit3 size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-light btn-sm"
+                  onClick={() => setDeleting(r)}
+                  aria-label="Xóa thiết bị"
+                >
+                  <Trash2 size={14} />
+                </button>
               </div>
-              <form onSubmit={handleSubmit} noValidate>
-                <div className="modal-body p-4">
-                  <div className="row g-3">
-                    {/* Mã thiết bị */}
-                    <div className="col-6">
-                      <label className="form-label">Mã thiết bị (*)</label>
-                      <input
-                        type="text"
-                        className={`form-control ${formErrors.code ? 'is-invalid' : ''}`}
-                        placeholder="EQ-XRAY-01"
-                        value={formData.code}
-                        onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })}
-                        style={formErrors.code ? INVALID_STYLE : undefined}
-                      />
-                      {formErrors.code && <div className="invalid-feedback" style={INVALID_FEEDBACK_STYLE}>{formErrors.code}</div>}
-                    </div>
+            ),
+          },
+        ]}
+      />
 
-                    {/* Trạng thái */}
-                    <div className="col-6">
-                      <label className="form-label">Trạng thái</label>
-                      <select
-                        className="form-select"
-                        value={formData.status}
-                        onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                      >
-                        <option value="Active">Đang hoạt động</option>
-                        <option value="Maintenance">Đang bảo trì</option>
-                      </select>
-                    </div>
-
-                    {/* Tên thiết bị */}
-                    <div className="col-12">
-                      <label className="form-label">Tên thiết bị (*)</label>
-                      <input
-                        type="text"
-                        className={`form-control ${formErrors.name ? 'is-invalid' : ''}`}
-                        placeholder="Máy Siêu Âm Màu 4D"
-                        value={formData.name}
-                        onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                        style={formErrors.name ? INVALID_STYLE : undefined}
-                      />
-                      {formErrors.name && <div className="invalid-feedback" style={INVALID_FEEDBACK_STYLE}>{formErrors.name}</div>}
-                    </div>
-
-                    {/* Phân loại */}
-                    <div className="col-12">
-                      <label className="form-label">Phân loại (*)</label>
-                      <select
-                        className={`form-select ${formErrors.category ? 'is-invalid' : ''}`}
-                        value={formData.category}
-                        onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                        style={formErrors.category ? INVALID_SELECT_STYLE : undefined}
-                      >
-                        <option value="">-- Chọn danh mục --</option>
-                        {CATEGORY_OPTIONS.map((cat) => (
-                          <option key={cat} value={cat}>{cat}</option>
-                        ))}
-                      </select>
-                      {formErrors.category && <div className="invalid-feedback" style={INVALID_FEEDBACK_STYLE}>{formErrors.category}</div>}
-                    </div>
-
-                    {/* Phòng trang bị */}
-                    <div className="col-12">
-                      <label className="form-label">Phòng trang bị (*)</label>
-                      <input
-                        type="text"
-                        className={`form-control ${formErrors.room ? 'is-invalid' : ''}`}
-                        placeholder="Phòng Siêu âm 202"
-                        value={formData.room}
-                        onChange={(e) => setFormData({ ...formData, room: e.target.value })}
-                        style={formErrors.room ? INVALID_STYLE : undefined}
-                      />
-                      {formErrors.room && <div className="invalid-feedback" style={INVALID_FEEDBACK_STYLE}>{formErrors.room}</div>}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="modal-footer border-0" style={{ background: 'var(--color-paper-white)' }}>
-                  <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>
-                    Hủy bỏ
-                  </button>
-                  <button type="submit" className="btn btn-primary" disabled={submitting}>
-                    {submitting ? 'Đang lưu...' : editItem ? 'Cập nhật thiết bị' : 'Thêm thiết bị mới'}
-                  </button>
-                </div>
-              </form>
+      {editing && (
+        <Modal
+          title={editing.id ? "Chỉnh sửa thiết bị y tế" : "Thêm thiết bị y tế mới"}
+          onClose={() => setEditing(null)}
+        >
+          <form onSubmit={saveEquipment}>
+            <div className="clinic-form-grid">
+              <Field label="Mã thiết bị">
+                <input
+                  className="form-control"
+                  name="code"
+                  defaultValue={editing.code}
+                  placeholder="VD: USG-011"
+                  required
+                />
+              </Field>
+              <Field label="Trạng thái">
+                <select
+                  className="form-select"
+                  name="status"
+                  defaultValue={editing.status}
+                >
+                  <option value="Active">Đang hoạt động</option>
+                  <option value="Maintenance">Đang bảo trì</option>
+                </select>
+              </Field>
+              <Field label="Tên thiết bị">
+                <input
+                  className="form-control"
+                  name="name"
+                  defaultValue={editing.name}
+                  placeholder="Máy siêu âm màu 4D..."
+                  required
+                />
+              </Field>
+              <Field label="Phân loại">
+                <select
+                  className="form-select"
+                  name="category"
+                  defaultValue={editing.category}
+                  required
+                >
+                  <option value="">Chọn phân loại</option>
+                  {CATEGORY_OPTIONS.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Hãng sản xuất">
+                <input
+                  className="form-control"
+                  name="manufacturer"
+                  defaultValue={editing.manufacturer}
+                  placeholder="Siemens, GE, Philips..."
+                />
+              </Field>
+              <Field label="Phòng trang bị">
+                <input
+                  className="form-control"
+                  name="room"
+                  list="clinic-room-suggestions"
+                  defaultValue={editing.room}
+                  placeholder="P.201"
+                  required
+                />
+                <datalist id="clinic-room-suggestions">
+                  {db.rooms.map((rm) => (
+                    <option key={rm.id} value={rm.name} />
+                  ))}
+                </datalist>
+              </Field>
+              <Field label="Bảo trì gần nhất">
+                <input
+                  className="form-control"
+                  type="date"
+                  name="lastMaintenance"
+                  defaultValue={editing.lastMaintenance || today()}
+                />
+              </Field>
+              <Field label="Kiểm định kế tiếp">
+                <input
+                  className="form-control"
+                  type="date"
+                  name="nextMaintenance"
+                  defaultValue={editing.nextMaintenance || dateAfter(90)}
+                />
+              </Field>
             </div>
+            <Field label="Ghi chú kỹ thuật">
+              <textarea
+                className="form-control"
+                name="notes"
+                rows={3}
+                defaultValue={editing.notes}
+              />
+            </Field>
+            {error && (
+              <p className="clinic-error" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="clinic-form-actions">
+              <button
+                type="button"
+                className="btn btn-light"
+                onClick={() => setEditing(null)}
+              >
+                Đóng
+              </button>
+              <button className="btn btn-primary">Lưu thiết bị</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {logTarget && (
+        <Modal
+          title={`Nhật ký bảo trì · ${logTarget.code}`}
+          onClose={() => setLogTargetId(null)}
+        >
+          <p className="mb-3" style={{ color: "#444" }}>
+            <strong>{logTarget.name}</strong> · Phòng {logTarget.room} · Kiểm định
+            kế tiếp: <strong>{dateVN(logTarget.nextMaintenance)}</strong>
+          </p>
+
+          <form
+            onSubmit={addMaintenanceLog}
+            className="p-3 mb-4"
+            style={{ background: "#f3f3f3", borderRadius: 16 }}
+          >
+            <div className="mono-label mb-2">GHI NHẬN ĐỢT BẢO TRÌ / KIỂM ĐỊNH MỚI</div>
+            <div className="clinic-form-grid mb-2">
+              <Field label="Kỹ thuật viên phụ trách">
+                <input
+                  className="form-control"
+                  name="technician"
+                  defaultValue={user?.fullName || user?.name || ""}
+                  required
+                />
+              </Field>
+              <Field label="Trạng thái sau kiểm tra">
+                <select
+                  className="form-select"
+                  name="status"
+                  defaultValue={logTarget.status}
+                >
+                  <option value="Active">Đang hoạt động</option>
+                  <option value="Maintenance">Đang bảo trì</option>
+                </select>
+              </Field>
+              <Field label="Hẹn kiểm định kế tiếp">
+                <input
+                  className="form-control"
+                  type="date"
+                  name="nextMaintenance"
+                  defaultValue={dateAfter(90)}
+                  min={today()}
+                />
+              </Field>
+              <Field label="Nội dung thực hiện">
+                <input
+                  className="form-control"
+                  name="summary"
+                  placeholder="Hiệu chuẩn cảm biến, vệ sinh đầu dò..."
+                  required
+                />
+              </Field>
+            </div>
+            <div className="d-flex justify-content-end mt-2">
+              <button className="btn btn-primary btn-sm">Ghi nhật ký</button>
+            </div>
+          </form>
+
+          <h3 className="h6 mb-3">Lịch sử bảo trì</h3>
+          {!(logTarget.maintenanceLogs || []).length ? (
+            <p style={{ color: "#666", fontSize: 14 }}>
+              Chưa có bản ghi bảo trì nào cho thiết bị này.
+            </p>
+          ) : (
+            <ol className="clinic-timeline">
+              {logTarget.maintenanceLogs.map((log) => (
+                <li key={log.id}>
+                  <span
+                    className={`clinic-badge ${log.status === "Active" ? "status-active" : "status-pending"}`}
+                  >
+                    {log.status === "Active" ? "Hoạt động" : "Bảo trì"}
+                  </span>
+                  <small>{new Date(log.at).toLocaleString("vi-VN")}</small>
+                  <p>
+                    <strong>{log.technician}:</strong> {log.summary}
+                  </p>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Modal>
+      )}
+
+      {deleting && (
+        <Modal title="Xác nhận xóa thiết bị" onClose={() => setDeleting(null)}>
+          <p>
+            Bạn có chắc chắn muốn xóa thiết bị{" "}
+            <strong>
+              {deleting.code} · {deleting.name}
+            </strong>{" "}
+            khỏi danh sách quản lý?
+          </p>
+          <div className="clinic-form-actions">
+            <button
+              type="button"
+              className="btn btn-light"
+              onClick={() => setDeleting(null)}
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={confirmDelete}
+            >
+              Xác nhận xóa
+            </button>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

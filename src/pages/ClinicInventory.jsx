@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { Download, Trash2 } from "lucide-react";
 import { useClinic } from "../contexts/ClinicContext";
 import { useAuth } from "../contexts/AuthContext";
 import {
@@ -13,6 +14,7 @@ import {
 } from "../components/ClinicUI";
 import {
   stock,
+  previewFefo,
   today,
   dateAfter,
   dateVN,
@@ -22,13 +24,18 @@ import {
   uid,
   roleOf,
 } from "../services/clinicStore";
+
 export default function ClinicInventory({ view = "supplies" }) {
   const { db, commit } = useClinic();
   const { user } = useAuth();
   const role = roleOf(user);
   const [filter, setFilter] = useState("");
   const [operation, setOperation] = useState(null);
+  const [presetBatchId, setPresetBatchId] = useState("");
+  const [exportSupplyId, setExportSupplyId] = useState("");
+  const [exportQty, setExportQty] = useState("");
   const [error, setError] = useState("");
+
   const low = db.supplies.filter(
     (s) => stock(db, s.id) <= s.minStockLevel,
   ).length;
@@ -39,11 +46,13 @@ export default function ClinicInventory({ view = "supplies" }) {
       b.expirationDate <= dateAfter(30) &&
       b.remainingQuantity > 0,
   ).length;
+
   const title = {
     supplies: "Kho vật tư y tế",
     batches: "Lô hàng & hạn dùng",
     transactions: "Thẻ kho & giao dịch",
   }[view];
+
   const rows =
     view === "supplies"
       ? db.supplies
@@ -58,6 +67,7 @@ export default function ClinicInventory({ view = "supplies" }) {
             .map((b) => ({
               ...b,
               supply: db.supplies.find((s) => s.id === b.supplyId)?.name,
+              supplier: db.suppliers.find((sp) => sp.id === b.supplierId)?.name,
               status:
                 b.status === "active" && b.expirationDate <= today()
                   ? "expired"
@@ -79,10 +89,55 @@ export default function ClinicInventory({ view = "supplies" }) {
               batch: db.batches.find((b) => b.id === t.batchId)?.batchNumber,
             }))
             .filter((t) => !filter || t.transactionType === filter);
+
+  const fefoPlan =
+    operation === "EXPORT_ROOM" && exportSupplyId && Number(exportQty) > 0
+      ? previewFefo(db, exportSupplyId, Number(exportQty))
+      : null;
+
+  function openOperation(op, batchId = "") {
+    setError("");
+    setPresetBatchId(batchId);
+    setExportSupplyId("");
+    setExportQty("");
+    setOperation(op);
+  }
+
+  function exportCsv() {
+    const data = [
+      ["Mã phiếu", "Thời gian", "Loại", "Vật tư", "Lô hàng", "Biến động", "Tham chiếu"],
+      ...rows.map((r) => [
+        r.transactionCode,
+        new Date(r.at).toLocaleString("vi-VN"),
+        r.transactionType,
+        r.supply,
+        r.batch,
+        r.quantity,
+        r.reference,
+      ]),
+    ];
+    const csv =
+      "\uFEFF" +
+      data
+        .map((r) =>
+          r.map((v) => '"' + String(v ?? "").replaceAll('"', '""') + '"').join(","),
+        )
+        .join("\r\n");
+    const url = URL.createObjectURL(
+      new Blob([csv], { type: "text/csv;charset=utf-8;" }),
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `the-kho-${today()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   function submit(e) {
     e.preventDefault();
     setError("");
     const f = Object.fromEntries(new FormData(e.currentTarget));
+    const actor = user?.fullName || user?.name || user?.username;
     try {
       commit((n) => {
         if (operation === "IMPORT") {
@@ -125,17 +180,32 @@ export default function ClinicInventory({ view = "supplies" }) {
             reference: f.note || "Nhập hàng",
             at: new Date().toISOString(),
           });
+          n.auditLogs.unshift({
+            id: uid(),
+            userName: actor,
+            action: "INVENTORY_IMPORT",
+            at: new Date().toISOString(),
+            reason: `Nhập ${qty} ${n.supplies.find((s) => s.id === b.supplyId)?.name} (${b.batchNumber})`,
+          });
         } else if (operation === "EXPORT_ROOM") {
           if (!f.roomId) throw new Error("Vui lòng chọn phòng nhận.");
           if (!Number.isInteger(Number(f.quantity)))
             throw new Error("Số lượng phải là số nguyên.");
+          const roomName = n.rooms.find((r) => r.id === f.roomId)?.name;
           allocate(
             n,
             f.supplyId,
             Number(f.quantity),
             "EXPORT_ROOM",
-            `${n.rooms.find((r) => r.id === f.roomId)?.name} · ${f.note}`,
+            `${roomName}${f.note ? ` · ${f.note}` : ""}`,
           );
+          n.auditLogs.unshift({
+            id: uid(),
+            userName: actor,
+            action: "INVENTORY_EXPORT",
+            at: new Date().toISOString(),
+            reason: `Xuất ${f.quantity} ${n.supplies.find((s) => s.id === f.supplyId)?.name} cho ${roomName}`,
+          });
         } else {
           const b = n.batches.find((b) => b.id === f.batchId);
           if (!b) throw new Error("Vui lòng chọn lô.");
@@ -168,6 +238,13 @@ export default function ClinicInventory({ view = "supplies" }) {
                 ? "disposed"
                 : "depleted"
               : "active";
+          n.auditLogs.unshift({
+            id: uid(),
+            userName: actor,
+            action: "INVENTORY_ADJUSTMENT",
+            at: new Date().toISOString(),
+            reason: `Kiểm kê/hủy lô ${b.batchNumber} → tồn ${qty}: ${f.note}`,
+          });
         }
       }, "Đã ghi nhận giao dịch kho.");
       setOperation(null);
@@ -175,6 +252,7 @@ export default function ClinicInventory({ view = "supplies" }) {
       setError(err.message);
     }
   }
+
   const columns =
     view === "supplies"
       ? [
@@ -204,6 +282,7 @@ export default function ClinicInventory({ view = "supplies" }) {
         ? [
             { key: "batchNumber", label: "Số lô" },
             { key: "supply", label: "Vật tư" },
+            { key: "supplier", label: "Nhà cung cấp" },
             {
               key: "expirationDate",
               label: "Hạn sử dụng",
@@ -220,6 +299,34 @@ export default function ClinicInventory({ view = "supplies" }) {
               label: "Trạng thái",
               render: (r) => <Badge value={r.status} />,
             },
+            ...(role === "ADMIN"
+              ? [
+                  {
+                    key: "batchAction",
+                    label: "Thao tác",
+                    render: (r) =>
+                      r.status === "expired" ? (
+                        <button
+                          type="button"
+                          className="btn btn-light btn-sm d-inline-flex align-items-center gap-1"
+                          onClick={() => openOperation("ADJUSTMENT", r.id)}
+                        >
+                          <Trash2 size={13} /> Hủy lô
+                        </button>
+                      ) : r.status === "active" ? (
+                        <button
+                          type="button"
+                          className="btn btn-light btn-sm"
+                          onClick={() => openOperation("ADJUSTMENT", r.id)}
+                        >
+                          Kiểm kê
+                        </button>
+                      ) : (
+                        "—"
+                      ),
+                  },
+                ]
+              : []),
           ]
         : [
             { key: "transactionCode", label: "Mã phiếu" },
@@ -239,7 +346,7 @@ export default function ClinicInventory({ view = "supplies" }) {
               key: "quantity",
               label: "Biến động",
               render: (r) => (
-                <strong>
+                <strong style={{ color: r.quantity > 0 ? "#1355b0" : "#444" }}>
                   {r.quantity > 0 ? "+" : ""}
                   {r.quantity}
                 </strong>
@@ -247,6 +354,7 @@ export default function ClinicInventory({ view = "supplies" }) {
             },
             { key: "reference", label: "Tham chiếu / Lý do" },
           ];
+
   return (
     <div className="clinic-page">
       <Heading
@@ -255,38 +363,25 @@ export default function ClinicInventory({ view = "supplies" }) {
         action={
           role !== "DOCTOR" && (
             <div className="d-flex gap-2 flex-wrap">
-              <Action
-                onClick={() => {
-                  setError("");
-                  setOperation("IMPORT");
-                }}
-              >
-                Nhập kho
-              </Action>
-              <Action
-                secondary
-                onClick={() => {
-                  setError("");
-                  setOperation("EXPORT_ROOM");
-                }}
-              >
+              <Action onClick={() => openOperation("IMPORT")}>Nhập kho</Action>
+              <Action secondary onClick={() => openOperation("EXPORT_ROOM")}>
                 Xuất phòng
               </Action>
               {role === "ADMIN" && (
-                <Action
-                  secondary
-                  onClick={() => {
-                    setError("");
-                    setOperation("ADJUSTMENT");
-                  }}
-                >
+                <Action secondary onClick={() => openOperation("ADJUSTMENT")}>
                   Kiểm kê / Hủy
+                </Action>
+              )}
+              {view === "transactions" && (
+                <Action secondary onClick={exportCsv}>
+                  <Download size={16} /> Xuất CSV
                 </Action>
               )}
             </div>
           )
         }
       />
+
       <Metrics
         items={[
           ["Danh mục vật tư", db.supplies.length, "Được theo dõi theo lô"],
@@ -299,6 +394,7 @@ export default function ClinicInventory({ view = "supplies" }) {
           ],
         ]}
       />
+
       <nav className="clinic-tabs">
         <Link className={view === "supplies" ? "active" : ""} to="/inventory">
           Tồn kho
@@ -321,6 +417,7 @@ export default function ClinicInventory({ view = "supplies" }) {
           </>
         )}
       </nav>
+
       <DataTable
         rows={rows}
         columns={columns}
@@ -356,6 +453,7 @@ export default function ClinicInventory({ view = "supplies" }) {
           </select>
         }
       />
+
       {operation && (
         <Modal
           title={
@@ -370,16 +468,22 @@ export default function ClinicInventory({ view = "supplies" }) {
           <form onSubmit={submit}>
             <div className="clinic-callout mb-4">
               {operation === "EXPORT_ROOM"
-                ? "Hệ thống phân bổ từ lô khả dụng có hạn gần nhất; lô hết hạn không được xuất."
+                ? "Hệ thống tự động phân bổ theo FEFO (ưu tiên lô có hạn dùng gần nhất); lô hết hạn không được xuất."
                 : operation === "ADJUSTMENT"
-                  ? "Nhập tồn thực tế. Với lô hết hạn, nhập 0 để hủy lô."
-                  : "Tồn khả dụng sẽ tăng sau khi lưu phiếu nhập."}
+                  ? "Nhập tồn thực tế sau kiểm kê. Với lô hết hạn, nhập 0 để tiêu hủy lô."
+                  : "Tồn khả dụng sẽ cập nhật ngay sau khi lưu phiếu nhập kho."}
             </div>
+
             <div className="clinic-form-grid">
               {operation === "ADJUSTMENT" ? (
                 <>
                   <Field label="Lô kiểm kê">
-                    <select name="batchId" className="form-select" required>
+                    <select
+                      name="batchId"
+                      className="form-select"
+                      defaultValue={presetBatchId}
+                      required
+                    >
                       <option value="">Chọn lô</option>
                       {db.batches
                         .filter((b) => b.status !== "disposed")
@@ -387,7 +491,8 @@ export default function ClinicInventory({ view = "supplies" }) {
                           <option key={b.id} value={b.id}>
                             {b.batchNumber} ·{" "}
                             {db.supplies.find((s) => s.id === b.supplyId)?.name}{" "}
-                            · Tồn {b.remainingQuantity}
+                            · Tồn {b.remainingQuantity} (HSD{" "}
+                            {dateVN(b.expirationDate)})
                           </option>
                         ))}
                     </select>
@@ -398,6 +503,13 @@ export default function ClinicInventory({ view = "supplies" }) {
                       type="number"
                       min="0"
                       name="actualQuantity"
+                      defaultValue={
+                        presetBatchId &&
+                        db.batches.find((b) => b.id === presetBatchId)
+                          ?.expirationDate <= today()
+                          ? 0
+                          : ""
+                      }
                       required
                     />
                   </Field>
@@ -405,11 +517,23 @@ export default function ClinicInventory({ view = "supplies" }) {
               ) : (
                 <>
                   <Field label="Vật tư">
-                    <select name="supplyId" className="form-select" required>
+                    <select
+                      name="supplyId"
+                      className="form-select"
+                      value={
+                        operation === "EXPORT_ROOM" ? exportSupplyId : undefined
+                      }
+                      onChange={
+                        operation === "EXPORT_ROOM"
+                          ? (e) => setExportSupplyId(e.target.value)
+                          : undefined
+                      }
+                      required
+                    >
                       <option value="">Chọn vật tư</option>
                       {db.supplies.map((s) => (
                         <option key={s.id} value={s.id}>
-                          {s.name} · Tồn {stock(db, s.id)}
+                          {s.name} · Tồn {stock(db, s.id)} {s.unit}
                         </option>
                       ))}
                     </select>
@@ -420,6 +544,12 @@ export default function ClinicInventory({ view = "supplies" }) {
                       type="number"
                       min="1"
                       name="quantity"
+                      value={operation === "EXPORT_ROOM" ? exportQty : undefined}
+                      onChange={
+                        operation === "EXPORT_ROOM"
+                          ? (e) => setExportQty(e.target.value)
+                          : undefined
+                      }
                       required
                     />
                   </Field>
@@ -475,7 +605,7 @@ export default function ClinicInventory({ view = "supplies" }) {
                           .filter((r) => r.isActive)
                           .map((r) => (
                             <option key={r.id} value={r.id}>
-                              {r.name}
+                              {r.name} · {r.location}
                             </option>
                           ))}
                       </select>
@@ -487,11 +617,46 @@ export default function ClinicInventory({ view = "supplies" }) {
                 <textarea
                   className="form-control"
                   name="note"
+                  defaultValue={
+                    operation === "ADJUSTMENT" &&
+                    presetBatchId &&
+                    db.batches.find((b) => b.id === presetBatchId)
+                      ?.expirationDate <= today()
+                      ? "Tiêu hủy lô vật tư hết hạn theo quy định"
+                      : ""
+                  }
                   required={operation === "ADJUSTMENT"}
                   rows={3}
                 />
               </Field>
             </div>
+
+            {fefoPlan && (
+              <div
+                className={`mt-3 p-3 ${fefoPlan.ok ? "clinic-callout" : "clinic-error"}`}
+              >
+                <div className="mono-label mb-1">
+                  DỰ KIẾN PHÂN BỔ FEFO (TỒN KHẢ DỤNG: {fefoPlan.available})
+                </div>
+                {fefoPlan.items.length > 0 && (
+                  <ul className="mb-0 ps-3" style={{ fontSize: 13 }}>
+                    {fefoPlan.items.map((it) => (
+                      <li key={it.batchId}>
+                        Lô <strong>{it.batchNumber}</strong> (HSD{" "}
+                        {dateVN(it.expirationDate)}): xuất{" "}
+                        <strong>{it.taken}</strong> / {it.available}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {!fefoPlan.ok && (
+                  <div className="mt-1" style={{ fontWeight: 600 }}>
+                    Thiếu {fefoPlan.shortage} đơn vị — không thể lưu phiếu xuất.
+                  </div>
+                )}
+              </div>
+            )}
+
             {error && (
               <p className="clinic-error" role="alert">
                 {error}

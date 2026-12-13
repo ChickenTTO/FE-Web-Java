@@ -10,7 +10,6 @@ import {
   equipmentList,
   clinicRoomList,
   bookingList,
-  dashboardStats,
 } from "./mockData";
 
 /** Utility: giả lập độ trễ mạng */

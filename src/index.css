@@ -892,6 +892,14 @@ a { color: inherit; }
   outline: none;
   box-shadow: none;
 }
+.form-select {
+  padding-right: 2.25rem;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.form-select::picker-icon {
+  display: none;
+}
 
 .form-control-custom:focus,
 .form-control:focus,
@@ -1627,9 +1635,10 @@ html { scroll-padding-top: calc(var(--navbar-height) + 8px); }
 .table-custom td { font-size:13px; }
 .table-custom th { white-space:nowrap; }
 .sidebar-nav { overflow-y:auto; flex:1; scrollbar-width:thin; scrollbar-color:#ffffff55 transparent; }
+.main-content, .page-wrapper, .clinic-panel, .clinic-split > * { min-width: 0; max-width: 100%; }
 @media(min-width:769px) { .app-sidebar { width:260px; } }
-@media(max-width:1200px) { .clinic-directory-grid { grid-template-columns:repeat(2,1fr); } .clinic-quick-grid { grid-template-columns:repeat(2,1fr); } .clinic-split { grid-template-columns:1fr; } }
-@media(max-width:991px) { .clinic-booking-layout { grid-template-columns:1fr; } .clinic-booking-summary { position:static; } .clinic-heading { align-items:flex-start; flex-direction:column; } }
+@media(max-width:1200px) { .clinic-directory-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .clinic-quick-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .clinic-split { grid-template-columns:minmax(0,1fr); } }
+@media(max-width:991px) { .clinic-booking-layout { grid-template-columns:minmax(0,1fr); } .clinic-booking-summary { position:static; } .clinic-heading { align-items:flex-start; flex-direction:column; } }
 @media(max-width:768px) { .app-sidebar { width:260px; } .clinic-mobile-menu,.clinic-mobile-close { display:block; } .clinic-mobile-close { margin-left:auto; color:white; background:none; border:0; } .clinic-sidebar-scrim { display:block; position:fixed; inset:0; border:0; background:#001a3d66; z-index:1090; } .app-navbar { gap:12px; } .navbar-greeting { display:none; } .clinic-page { padding-top:20px; } .clinic-modal-backdrop { padding:12px; } .clinic-modal { padding:22px; } }
 @media(max-width:576px) { .clinic-directory-grid,.clinic-form-grid,.clinic-detail-grid { grid-template-columns:1fr; } .clinic-quick-grid { grid-template-columns:1fr 1fr; } .clinic-quick-grid a { padding:18px; font-size:13px; } .clinic-toolbar { padding:16px; } .clinic-heading h1 { font-size:48px; } .clinic-metrics { grid-template-columns:1fr 1fr; gap:10px; } .clinic-metrics .stat-card { padding:16px; } .clinic-metrics strong { font-size:24px; } .clinic-toast { bottom:12px; right:12px; } .clinic-demo-banner { font-size:9px; } }
 @media(prefers-reduced-motion:reduce) { .clinic-directory-card,.clinic-quick-grid a,.clinic-modal,.clinic-toast { animation:none; transition:none; transform:none; } }
@@ -1637,3 +1646,420 @@ html { scroll-padding-top: calc(var(--navbar-height) + 8px); }
 .clinic-panel .table-custom { min-width:640px; }
 .clinic-panel .table-custom td { vertical-align:middle; }
 .clinic-page :is(button,a,input,select,textarea):focus-visible { outline:3px solid #1355b0; outline-offset:3px; }
+
+/* ---- Public Footer (single unified footer) ---- */
+.public-footer {
+  background: var(--color-primary-blue);
+  color: rgba(255, 255, 255, 0.8);
+}
+.public-footer-title {
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.9rem;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  margin-bottom: 1rem;
+}
+.public-footer-links,
+.public-footer-contact {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+.public-footer-links a {
+  color: rgba(255, 255, 255, 0.78);
+  text-decoration: none;
+  font-size: 0.875rem;
+  transition: color 0.18s ease;
+}
+.public-footer-links a:hover {
+  color: #d1ffca;
+}
+.public-footer-contact li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  font-size: 0.875rem;
+  color: rgba(255, 255, 255, 0.82);
+}
+.public-footer-contact li svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: #d1ffca;
+}
+.public-footer-contact a {
+  color: rgba(255, 255, 255, 0.88);
+  text-decoration: none;
+}
+.public-footer-hotline {
+  color: #fff100 !important;
+  font-weight: 700;
+}
+.public-footer-bottom {
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+/* ---- Navbar Notification Popover ---- */
+.clinic-notif-wrap { position: relative; }
+.clinic-notif-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--color-voltage-yellow);
+  color: #1355b0;
+  font-family: var(--font-suisseintlmono);
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--color-warm-canvas);
+}
+.clinic-notif-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: 340px;
+  max-width: calc(100vw - 24px);
+  background: #ffffff;
+  border-radius: 20px;
+  border: 1.5px solid #dbeafe;
+  padding: 14px;
+  z-index: 1600;
+  animation: dropdownIn 200ms var(--ease-out);
+}
+.clinic-notif-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 6px 12px;
+  border-bottom: 1px solid #f0f0f0;
+  font-size: 14px;
+  color: var(--color-primary-blue);
+}
+.clinic-notif-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 24px 12px;
+  color: #555;
+  font-size: 13px;
+}
+.clinic-notif-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.clinic-notif-item {
+  width: 100%;
+  border: 0;
+  background: #f8fafc;
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  color: var(--color-primary-blue);
+  cursor: pointer;
+  transition: background-color 160ms ease;
+}
+.clinic-notif-item:hover { background: #e8f1fd; }
+.clinic-notif-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.clinic-notif-icon.tone-warn { background: #fff100; color: #1355b0; }
+.clinic-notif-icon.tone-ok { background: #d1ffca; color: #1355b0; }
+.clinic-notif-icon.tone-info { background: #e8f1fd; color: #1a6fdb; }
+.clinic-notif-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.clinic-notif-body strong { font-size: 13px; line-height: 1.3; }
+.clinic-notif-body small {
+  font-size: 12px;
+  color: #555;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- Clinic Tab Buttons & Booking Date Strip ---- */
+.clinic-tab-btn {
+  border: 0;
+  background: #ffffff;
+  color: #444444;
+  padding: 10px 16px;
+  border-radius: 48px;
+  font-size: 13px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+.clinic-tab-btn:hover { background: #e8f1fd; color: #1355b0; }
+.clinic-tab-btn.active { background: #1a6fdb; color: #ffffff; }
+
+.clinic-date-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(72px, 1fr));
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.clinic-date-pill {
+  border: 1.5px solid #e0e0e0;
+  background: #ffffff;
+  color: #1355b0;
+  border-radius: 14px;
+  padding: 10px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+}
+.clinic-date-pill small { font-size: 11px; color: #555; }
+.clinic-date-pill strong { font-size: 14px; font-family: var(--font-suisseintlmono); }
+.clinic-date-pill .clinic-date-count {
+  font-size: 10px;
+  font-family: var(--font-suisseintlmono);
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: #d1ffca;
+  color: #1355b0;
+}
+.clinic-date-pill.active {
+  background: #1a6fdb;
+  border-color: #1a6fdb;
+  color: #ffffff;
+}
+.clinic-date-pill.active small { color: rgba(255, 255, 255, 0.85); }
+.clinic-date-pill.active .clinic-date-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+/* ---- Medical Record & Consultation Builder ---- */
+.clinic-record-box,
+.clinic-consult-box {
+  background: #f8fafc;
+  border-radius: 20px;
+  padding: 18px;
+  border: 1.5px solid #e2ecfb;
+}
+.clinic-vitals-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+  gap: 10px;
+}
+.clinic-vital-chip {
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.clinic-vital-chip small { font-size: 11px; color: #555; }
+.clinic-vital-chip strong { font-size: 14px; color: #1355b0; }
+.clinic-vitals-inputs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+.clinic-vitals-inputs .clinic-field { margin-bottom: 0; }
+.clinic-rx-row {
+  display: grid;
+  grid-template-columns: 1.4fr 1.4fr 0.8fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+/* ---- Weekly Schedule Grid ---- */
+.clinic-week-grid {
+  display: grid;
+  grid-template-columns: 115px repeat(7, minmax(120px, 1fr));
+  gap: 8px;
+  overflow-x: auto;
+}
+.clinic-week-row-group { display: contents; }
+.clinic-week-corner,
+.clinic-week-head {
+  background: #f3f3f3;
+  border-radius: 12px;
+  padding: 10px 8px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.clinic-week-head.is-today {
+  background: #1a6fdb;
+  color: #ffffff;
+}
+.clinic-week-head.is-today span { color: #d1ffca; }
+.clinic-week-slot {
+  background: #f8fafc;
+  border-radius: 12px;
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  font-size: 13px;
+}
+.clinic-week-slot small {
+  font-family: var(--font-suisseintlmono);
+  font-size: 11px;
+  color: #555;
+}
+.clinic-week-cell {
+  background: #fafafa;
+  border-radius: 12px;
+  padding: 6px;
+  min-height: 82px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.clinic-week-empty {
+  margin: auto;
+  color: #b5b5b5;
+  font-size: 12px;
+}
+.clinic-week-chip {
+  border-radius: 10px;
+  padding: 6px 8px;
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+.clinic-week-chip.status-available { background: #d1ffca; color: #1355b0; }
+.clinic-week-chip.status-booked { background: #fff100; color: #444; }
+.clinic-week-chip.status-off { background: #e5e5e5; color: #555; }
+.clinic-week-toggle {
+  border: 0;
+  background: rgba(255, 255, 255, 0.72);
+  color: #1355b0;
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.clinic-week-toggle:hover { background: #ffffff; }
+
+/* ---- Dashboard & Report Flat Charts ---- */
+.clinic-chart-bars {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 10px;
+  align-items: end;
+  height: 215px;
+  padding-top: 12px;
+}
+.clinic-bar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  gap: 6px;
+}
+.clinic-bar-val {
+  font-family: var(--font-suisseintlmono);
+  font-size: 11px;
+  color: #444;
+  min-height: 16px;
+}
+.clinic-bar-track {
+  width: 100%;
+  max-width: 44px;
+  flex: 1;
+  background: #f3f3f3;
+  border-radius: 12px;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+}
+.clinic-bar-fill {
+  width: 100%;
+  background: #93c5fd;
+  border-radius: 10px;
+  transition: height 400ms var(--ease-out);
+}
+.clinic-bar-fill.is-today { background: #1a6fdb; }
+.clinic-bar-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.2;
+}
+.clinic-bar-label strong { font-size: 12px; color: #1355b0; }
+.clinic-bar-label small { font-size: 10px; color: #666; font-family: var(--font-suisseintlmono); }
+
+.clinic-hbar-track {
+  width: 100%;
+  height: 10px;
+  background: #f3f3f3;
+  border-radius: 99px;
+  overflow: hidden;
+}
+.clinic-hbar-fill {
+  height: 100%;
+  background: #1a6fdb;
+  border-radius: 99px;
+  transition: width 360ms var(--ease-out);
+}
+.clinic-hbar-fill.is-mint { background: #22c55e; }
+
+@media (max-width: 768px) {
+  .clinic-vitals-inputs { grid-template-columns: 1fr 1fr; }
+  .clinic-rx-row { grid-template-columns: 1fr; }
+  .clinic-chart-bars { gap: 6px; height: 185px; }
+}
+
+/* ---- Print Styles for Medical Reports, Prescriptions & Invoices ---- */
+@media print {
+  body { background: #ffffff !important; }
+  .app-sidebar,
+  .app-navbar,
+  .clinic-demo-banner,
+  .clinic-toast,
+  .no-print,
+  .clinic-modal header button { display: none !important; }
+  .main-content { margin-left: 0 !important; }
+  .clinic-modal-backdrop {
+    position: static !important;
+    background: none !important;
+    padding: 0 !important;
+  }
+  .clinic-modal {
+    width: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+}

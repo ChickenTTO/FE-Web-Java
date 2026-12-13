@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Activity, CalendarPlus, Wrench, Users, Clock, MapPin,
+  Activity, CalendarPlus, Wrench, Users, MapPin,
   Stethoscope, ChevronRight, Star, Shield, Zap,
 } from 'lucide-react';
 import { getDashboardStats, getClinicRooms } from '../services/api';

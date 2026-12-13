@@ -4,7 +4,7 @@
    ─────────────────────────────────────────────────────────────────────────────── */
 
 import { NavLink, Link, useNavigate } from 'react-router-dom';
-import { Cross, LogIn, LogOut, Phone, Menu, LayoutDashboard, User } from 'lucide-react';
+import { Cross, LogIn, LogOut, Phone, Menu, LayoutDashboard } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { homeFor } from '../services/clinicStore';
 

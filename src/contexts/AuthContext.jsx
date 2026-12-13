@@ -1,46 +1,60 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import authService from '../services/authService';
-import { DEMO_MODE } from '../services/clinicStore';
+import React, { createContext, useContext, useState, useEffect } from "react";
+import authService from "../services/authService";
+import { DEMO_MODE } from "../services/clinicStore";
 
 const AuthContext = createContext(null);
 
+function resolveInitialAuth() {
+  const currentUser = authService.getCurrentUser();
+  if (currentUser?.isDemo && DEMO_MODE) {
+    return { user: currentUser, isLoading: false, needsRestore: false };
+  }
+  if (!DEMO_MODE && currentUser && !currentUser.isDemo) {
+    return { user: null, isLoading: true, needsRestore: true };
+  }
+  if (currentUser) authService.removeCurrentUser();
+  return { user: null, isLoading: false, needsRestore: false };
+}
+
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [initial] = useState(resolveInitialAuth);
+  const [user, setUser] = useState(initial.user);
+  const [isLoading, setIsLoading] = useState(initial.isLoading);
 
   useEffect(() => {
     let active = true;
-    const currentUser = authService.getCurrentUser();
-    if (currentUser?.isDemo && DEMO_MODE) {
-      setUser(currentUser);
-      setIsLoading(false);
-    } else if (!DEMO_MODE && currentUser && !currentUser.isDemo) {
-      authService.restore().then((restored) => {
-        if (active) setUser(restored);
-      }).catch(() => {
-        if (active) { authService.removeCurrentUser(); setUser(null); }
-      }).finally(() => { if (active) setIsLoading(false); });
-    } else {
-      if (currentUser) authService.removeCurrentUser();
-      setIsLoading(false);
+    if (initial.needsRestore) {
+      authService
+        .restore()
+        .then((restored) => {
+          if (active) setUser(restored);
+        })
+        .catch(() => {
+          if (active) {
+            authService.removeCurrentUser();
+            setUser(null);
+          }
+        })
+        .finally(() => {
+          if (active) setIsLoading(false);
+        });
     }
 
-    // Lắng nghe sự kiện phiên đăng nhập hết hạn từ apiClient (khi refresh-token thất bại)
     const handleSessionExpired = () => {
       authService.removeCurrentUser();
       setUser(null);
     };
 
-    window.addEventListener('auth:session-expired', handleSessionExpired);
+    window.addEventListener("auth:session-expired", handleSessionExpired);
     return () => {
       active = false;
-      window.removeEventListener('auth:session-expired', handleSessionExpired);
+      window.removeEventListener("auth:session-expired", handleSessionExpired);
     };
-  }, []);
+  }, [initial.needsRestore]);
 
   const login = async (identifierOrCreds, password) => {
     const creds =
-      typeof identifierOrCreds === 'object' && identifierOrCreds !== null
+      typeof identifierOrCreds === "object" && identifierOrCreds !== null
         ? identifierOrCreds
         : { identifier: identifierOrCreds, password };
 
@@ -53,12 +67,18 @@ export function AuthProvider({ children }) {
     try {
       if (user?.isDemo) authService.removeCurrentUser();
       else await authService.logout();
-    } finally { setUser(null); }
+    } finally {
+      setUser(null);
+    }
   };
 
   const loginDemo = (profile) => {
-    if (!DEMO_MODE) throw new Error('Chế độ xem thử đã tắt.');
-    const demoUser = { ...profile, fullName: profile.fullName || profile.name, isDemo: true };
+    if (!DEMO_MODE) throw new Error("Chế độ xem thử đã tắt.");
+    const demoUser = {
+      ...profile,
+      fullName: profile.fullName || profile.name,
+      isDemo: true,
+    };
     authService.setCurrentUser(demoUser);
     setUser(demoUser);
     return demoUser;
@@ -77,10 +97,11 @@ export function AuthProvider({ children }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
+// eslint-disable-next-line react/only-export-components
 export function useAuth() {
   const context = useContext(AuthContext);
   if (!context) {
-    throw new Error('useAuth phải được sử dụng bên trong AuthProvider');
+    throw new Error("useAuth phải được sử dụng bên trong AuthProvider");
   }
   return context;
 }

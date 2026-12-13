@@ -144,19 +144,18 @@ export default function BookingPage() {
   /* Lấy danh sách phòng khám */
   useEffect(() => {
     getClinicRooms()
-      .then((data) => setRooms(data))
+      .then((data) => {
+        setRooms(data);
+        if (!preselectDone.current && preselectedRoomId != null) {
+          const room = data.find((r) => String(r.id) === String(preselectedRoomId));
+          if (room) {
+            setFormData((prev) => ({ ...prev, room: room.name, doctor: room.doctor }));
+            preselectDone.current = true;
+          }
+        }
+      })
       .finally(() => setRoomsLoading(false));
-  }, []);
-
-  /* Tự chọn phòng khi đi từ trang chủ (nút "Đặt lịch khám" trên thẻ phòng) */
-  useEffect(() => {
-    if (preselectDone.current || !rooms.length || preselectedRoomId == null) return;
-    const room = rooms.find((r) => String(r.id) === String(preselectedRoomId));
-    if (room) {
-      setFormData((prev) => ({ ...prev, room: room.name, doctor: room.doctor }));
-      preselectDone.current = true;
-    }
-  }, [rooms, preselectedRoomId]);
+  }, [preselectedRoomId]);
 
   /* Modal: đóng bằng ESC + khoá cuộn nền */
   const closeModal = useCallback(() => setShowSuccessModal(false), []);

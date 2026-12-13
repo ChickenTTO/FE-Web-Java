@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { 
   Wrench, AlertTriangle, Stethoscope, Calendar, 
-  Clock, CheckCircle, XCircle, Activity, ArrowUpRight 
+  Clock, CheckCircle, XCircle 
 } from 'lucide-react';
 import { getDashboardStats, getBookings, getEquipments } from '../services/api';
 

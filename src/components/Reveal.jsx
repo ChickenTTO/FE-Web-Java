@@ -1,20 +1,26 @@
 // src/components/Reveal.jsx
 // Fade + slide-up khi phần tử cuộn vào viewport (chạy 1 lần, nhẹ, tôn trọng reduced-motion).
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from "react";
 
-export default function Reveal({ as: Tag = 'div', className = '', delay = 0, children, ...rest }) {
+const shouldSkipReveal = () =>
+  typeof window === "undefined" ||
+  window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ||
+  typeof IntersectionObserver === "undefined";
+
+export default function Reveal({
+  as: Tag = "div",
+  className = "",
+  delay = 0,
+  children,
+  ...rest
+}) {
   const ref = useRef(null);
-  const [shown, setShown] = useState(false);
+  const [shown, setShown] = useState(shouldSkipReveal);
 
   useEffect(() => {
+    if (shown) return undefined;
     const el = ref.current;
     if (!el) return undefined;
-
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (reduce || typeof IntersectionObserver === 'undefined') {
-      setShown(true);
-      return undefined;
-    }
 
     const io = new IntersectionObserver(
       ([entry]) => {
@@ -23,17 +29,17 @@ export default function Reveal({ as: Tag = 'div', className = '', delay = 0, chi
           io.disconnect();
         }
       },
-      { threshold: 0.12, rootMargin: '0px 0px -40px 0px' }
+      { threshold: 0.12, rootMargin: "0px 0px -40px 0px" },
     );
     io.observe(el);
     return () => io.disconnect();
-  }, []);
+  }, [shown]);
 
   return (
     <Tag
       ref={ref}
-      className={`reveal ${shown ? 'is-visible' : ''} ${className}`.trim()}
-      style={{ transitionDelay: shown ? `${delay}ms` : '0ms' }}
+      className={`reveal ${shown ? "is-visible" : ""} ${className}`.trim()}
+      style={{ transitionDelay: shown ? `${delay}ms` : "0ms" }}
       {...rest}
     >
       {children}
