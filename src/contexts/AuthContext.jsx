@@ -65,8 +65,7 @@ export function AuthProvider({ children }) {
 
   const logout = async () => {
     try {
-      if (user?.isDemo) authService.removeCurrentUser();
-      else await authService.logout();
+      await authService.logout();
     } finally {
       setUser(null);
     }

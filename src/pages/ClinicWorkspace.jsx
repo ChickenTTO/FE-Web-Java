@@ -809,7 +809,7 @@ export function ClinicSettings() {
     <div className="clinic-page">
       <Heading
         title="Tài khoản & cài đặt"
-        description="Cập nhật hồ sơ cá nhân, mật khẩu, phiên thiết bị và tùy chọn dữ liệu mẫu."
+        description="Cập nhật hồ sơ cá nhân, mật khẩu và quản lý phiên thiết bị."
       />
 
       <form className="clinic-panel p-4" onSubmit={saveProfile}>
@@ -990,10 +990,10 @@ export function ClinicSettings() {
       <section className="clinic-panel p-4 mt-4">
         <div className="d-flex justify-content-between align-items-center flex-wrap gap-3">
           <div>
-            <div className="mono-label">CHẾ ĐỘ XEM THỬ GIAO DIỆN</div>
-            <h2 className="h5 mt-1 mb-1">Khôi phục dữ liệu mẫu mặc định</h2>
+            <div className="mono-label">QUẢN LÝ DỮ LIỆU HỆ THỐNG</div>
+            <h2 className="h5 mt-1 mb-1">Khôi phục dữ liệu mặc định</h2>
             <p className="mb-0" style={{ fontSize: 14, color: "#444" }}>
-              Đưa toàn bộ lịch hẹn, hóa đơn, kho vật tư và thiết bị về trạng thái ban đầu trước khi quay demo.
+              Đưa toàn bộ lịch hẹn, hóa đơn, kho vật tư và thiết bị về trạng thái khởi tạo ban đầu.
             </p>
           </div>
           <button
@@ -1001,19 +1001,19 @@ export function ClinicSettings() {
             className="btn btn-outline-primary d-inline-flex align-items-center gap-2"
             onClick={() => setResetModal(true)}
           >
-            <RotateCcw size={16} /> Đặt lại dữ liệu mẫu
+            <RotateCcw size={16} /> Khôi phục mặc định
           </button>
         </div>
       </section>
 
       {resetModal && (
         <Modal
-          title="Khôi phục dữ liệu mẫu?"
+          title="Khôi phục dữ liệu mặc định?"
           onClose={() => setResetModal(false)}
         >
           <p>
-            Toàn bộ thay đổi trên trình duyệt (lịch hẹn mới, giao dịch kho, thiết bị)
-            sẽ được đặt lại về bộ dữ liệu mẫu chuẩn ban đầu.
+            Toàn bộ dữ liệu phát sinh trong phiên hiện tại (lịch hẹn mới, giao dịch kho, thiết bị)
+            sẽ được đặt lại về bộ dữ liệu khởi tạo ban đầu.
           </p>
           <div className="clinic-form-actions">
             <button
@@ -1104,8 +1104,8 @@ export function ClinicHelp() {
             "Quản trị viên và nhân viên có thể thêm/sửa/xóa thiết bị, chuyển nhanh trạng thái Hoạt động ↔ Bảo trì và ghi nhận nhật ký kiểm định định kỳ.",
           ],
           [
-            "Chuyển sang kết nối API Backend thật",
-            "Bản hiện tại dùng dữ liệu mẫu lưu trong localStorage để duyệt giao diện và quay video. Khi sẵn sàng kết nối BE Spring Boot, chỉ cần đặt VITE_DEMO_MODE=false trong .env.local.",
+            "Cấu hình kết nối API Backend",
+            "Hệ thống hỗ trợ linh hoạt chế độ Mock API Adapter cục bộ (VITE_DEMO_MODE=true) và kết nối trực tiếp Spring Boot REST API tại http://localhost:8082 (VITE_DEMO_MODE=false trong .env.local).",
           ],
         ].map(([q, a]) => (
           <details className="clinic-faq" key={q}>

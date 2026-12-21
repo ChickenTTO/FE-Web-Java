@@ -11,8 +11,6 @@ import { useAuth } from "../contexts/AuthContext";
 import { useClinic } from "../contexts/ClinicContext";
 import { Heading, Field, Modal, Action, Empty } from "../components/ClinicUI";
 import {
-  uid,
-  code,
   today,
   dateAfter,
   money,
@@ -20,9 +18,10 @@ import {
   weekdayVN,
   roleOf,
 } from "../services/clinicStore";
+import { clinicApi } from "../services/clinicApi";
 
 export default function ClinicBooking() {
-  const { db, commit } = useClinic();
+  const { db, setNotice } = useClinic();
   const { user } = useAuth();
   const [params] = useSearchParams();
   const role = roleOf(user);
@@ -110,7 +109,7 @@ export default function ClinicBooking() {
     }
   }
 
-  function createQuickProfile(e) {
+  async function createQuickProfile(e) {
     e.preventDefault();
     setProfileError("");
     const f = Object.fromEntries(new FormData(e.currentTarget));
@@ -124,28 +123,28 @@ export default function ClinicBooking() {
       setProfileError("Ngày sinh không được ở tương lai.");
       return;
     }
-    const created = commit((n) => {
-      const row = {
-        id: uid(),
+    try {
+      const created = await clinicApi.createPatientProfile({
         userId: role === "PATIENT" ? user.id : null,
-        name,
+        fullName: name,
         phone,
         dateOfBirth: f.dateOfBirth || "",
         gender: f.gender || "Nam",
         relationship: role === "PATIENT" ? f.relationship || "Người thân" : "Khách tại quầy",
-        identityNumber: String(f.identityNumber || "").trim(),
+        identityCard: String(f.identityNumber || "").trim(),
         insuranceNumber: String(f.insuranceNumber || "").trim(),
         address: String(f.address || "").trim(),
         medicalHistory: String(f.medicalHistory || "").trim(),
-      };
-      n.patients.push(row);
-      return row;
-    }, "Đã thêm hồ sơ bệnh nhân mới.");
-    setPatient(created.id);
-    setQuickProfileOpen(false);
+      });
+      setNotice("Đã thêm hồ sơ bệnh nhân mới.");
+      setPatient(String(created.id));
+      setQuickProfileOpen(false);
+    } catch (err) {
+      setProfileError(err.response?.data?.message || err.message);
+    }
   }
 
-  function submit(e) {
+  async function submit(e) {
     e.preventDefault();
     setError("");
     try {
@@ -175,70 +174,29 @@ export default function ClinicBooking() {
           "SCHEDULE_FULL · Ca khám đã đầy hoặc không còn tiếp nhận. Vui lòng chọn ca khác.",
         );
       }
-      const result = commit((n) => {
-        if (
-          n.appointments.some(
-            (a) =>
-              a.patientId === patientId &&
-              a.scheduleId === scheduleId &&
-              !["cancelled", "no_show"].includes(a.status),
-          )
-        ) {
-          throw new Error("Hồ sơ này đã có lịch trong ca khám.");
-        }
-        const queueNumber =
-          Math.max(
-            0,
-            ...n.appointments
-              .filter((a) => a.scheduleId === scheduleId)
-              .map((a) => a.queueNumber),
-          ) + 1;
-        const a = {
-          id: uid(),
-          appointmentCode: code("APT"),
-          patientId,
-          scheduleId,
-          serviceId,
-          status: "pending",
-          queueNumber,
-          note: note.trim(),
-          logs: [
-            {
-              status: "pending",
-              at: new Date().toISOString(),
-              note:
-                role === "PATIENT"
-                  ? "Bệnh nhân đặt lịch trực tuyến"
-                  : "Lễ tân tạo lịch tại quầy",
-              actor: user.fullName || user.name || user.username,
-            },
-          ],
-        };
-        n.appointments.unshift(a);
-        n.auditLogs.unshift({
-          id: uid(),
-          userName: user.fullName || user.name || user.username,
-          action: "CREATE_APPOINTMENT",
-          at: new Date().toISOString(),
-          reason: `Tạo lịch hẹn ${a.appointmentCode} (${service.name})`,
-        });
-        if (count(scheduleId) + 1 >= selected.maxPatients) {
-          n.schedules.find((s) => s.id === scheduleId).status = "booked";
-        }
-        return a;
-      }, "Đặt lịch thành công.");
+      const result = await clinicApi.createAppointment({
+        patientProfileId: patientId,
+        scheduleId,
+        serviceId,
+        symptoms: note.trim(),
+      });
+      setNotice("Đặt lịch thành công.");
       setSuccess({
         ...result,
-        doctorName: doctor.name,
-        serviceName: service.name,
-        price: service.price,
-        roomName: db.rooms.find((r) => r.id === selected.roomId)?.name,
-        slotName: selectedSlot
-          ? `${selectedSlot.name} (${selectedSlot.startTime}–${selectedSlot.endTime})`
-          : "",
+        doctorName: result.doctorName || doctor.name,
+        serviceName: result.serviceName || service.name,
+        price: result.price ?? service.price,
+        roomName:
+          result.roomName ||
+          db.rooms.find((r) => r.id === selected.roomId)?.name,
+        slotName:
+          result.slotName ||
+          (selectedSlot
+            ? `${selectedSlot.name} (${selectedSlot.startTime}–${selectedSlot.endTime})`
+            : ""),
       });
     } catch (err) {
-      setError(err.message);
+      setError(err.response?.data?.message || err.message);
     }
   }
 

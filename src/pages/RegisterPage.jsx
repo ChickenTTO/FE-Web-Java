@@ -1,16 +1,16 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Cross, ArrowLeft, AlertCircle } from "lucide-react";
-import { useAuth } from "../contexts/AuthContext";
-import { useClinic } from "../contexts/ClinicContext";
 import { Field } from "../components/ClinicUI";
-import { uid, dateAfter, DEMO_MODE } from "../services/clinicStore";
 import { clinicApi } from "../services/clinicApi";
-import { getDeviceName } from "../utils/deviceInfo";
+
+const GENDER_MAP = {
+  Nam: "male",
+  Nữ: "female",
+  Khác: "other",
+};
 
 export default function RegisterPage() {
-  const { commit } = useClinic();
-  const { loginDemo } = useAuth();
   const navigate = useNavigate();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -33,64 +33,14 @@ export default function RegisterPage() {
     }
     setLoading(true);
     try {
-      if (DEMO_MODE) {
-        const sessionId = uid();
-        const deviceName = getDeviceName();
-        const created = commit((n) => {
-          const dupPhone = n.users.some((u) => u.phone === phone);
-          const dupEmail = Boolean(email) && n.users.some((u) => u.email?.toLowerCase() === email);
-          if (dupPhone || dupEmail) {
-            throw new Error("Email hoặc số điện thoại đã được sử dụng.");
-          }
-          const newUser = {
-            id: uid(),
-            username: phone,
-            name: fullName,
-            fullName,
-            email,
-            phone,
-            password: f.password,
-            role: "PATIENT",
-            isActive: true,
-          };
-          n.users.push(newUser);
-          n.patients.push({
-            id: uid(),
-            userId: newUser.id,
-            name: fullName,
-            phone,
-            gender: f.gender || "Khác",
-            relationship: "Bản thân",
-            medicalHistory: "",
-          });
-          n.sessions.unshift({
-            id: sessionId,
-            userId: newUser.id,
-            deviceName,
-            lastUsedAt: new Date().toISOString(),
-            expiresAt: dateAfter(7),
-            isRevoked: false,
-          });
-          n.auditLogs.unshift({
-            id: uid(),
-            userName: fullName,
-            action: "REGISTER",
-            at: new Date().toISOString(),
-            reason: "Đăng ký tài khoản bệnh nhân mới",
-          });
-          return newUser;
-        }, "Đăng ký tài khoản thành công.");
-        loginDemo({ ...created, sessionId });
-        navigate("/profiles", { replace: true });
-      } else {
-        await clinicApi.register({
-          fullName,
-          phone,
-          ...(email ? { email } : {}),
-          password: f.password,
-        });
-        navigate("/login", { state: { registered: true } });
-      }
+      await clinicApi.register({
+        fullName,
+        phone,
+        ...(email ? { email } : {}),
+        password: f.password,
+        gender: GENDER_MAP[f.gender] || "other",
+      });
+      navigate("/login", { state: { registered: true } });
     } catch (err) {
       setError(err.response?.data?.message || err.message);
     } finally {
@@ -145,12 +95,6 @@ export default function RegisterPage() {
               <ArrowLeft size={14} /> Trang chủ
             </Link>
           </div>
-
-          {DEMO_MODE && (
-            <div className="clinic-callout mb-3" style={{ padding: "12px 14px", fontSize: 13 }}>
-              Bản xem thử: tạo tài khoản bệnh nhân mẫu trên trình duyệt và tự động tạo hồ sơ cá nhân.
-            </div>
-          )}
 
           {error && (
             <div

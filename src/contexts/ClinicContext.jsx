@@ -82,6 +82,13 @@ export function ClinicProvider({ children }) {
       : emptyClinic();
 
   useEffect(() => {
+    if (!DEMO_MODE || typeof window === "undefined") return undefined;
+    const syncStore = () => setDemoDb(loadDemoDb());
+    window.addEventListener("clinic:store-updated", syncStore);
+    return () => window.removeEventListener("clinic:store-updated", syncStore);
+  }, []);
+
+  useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(""), 4500);
     return () => clearTimeout(timer);

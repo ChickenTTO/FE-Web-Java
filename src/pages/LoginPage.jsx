@@ -1,9 +1,9 @@
 import React, { useState } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
-import { getDeviceName } from "../utils/deviceInfo";
 import { useClinic } from "../contexts/ClinicContext";
-import { DEMO_MODE, homeFor, uid, dateAfter } from "../services/clinicStore";
+import { getDeviceName } from "../utils/deviceInfo";
+import { homeFor } from "../services/clinicStore";
 import {
   Cross,
   Lock,
@@ -17,18 +17,11 @@ import {
   CheckCircle2,
 } from "lucide-react";
 
-const DEMO_ROLES = [
-  { id: "demo-admin", label: "Quản trị viên", role: "ADMIN" },
-  { id: "demo-doctor", label: "Bác sĩ", role: "DOCTOR" },
-  { id: "demo-staff", label: "Lễ tân / Kho", role: "STAFF" },
-  { id: "demo-patient", label: "Bệnh nhân", role: "PATIENT" },
-];
-
 export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { login, loginDemo } = useAuth();
-  const { db, commit } = useClinic();
+  const { login } = useAuth();
+  const { setNotice } = useClinic();
 
   const currentDeviceName = getDeviceName();
 
@@ -38,50 +31,6 @@ export default function LoginPage() {
   const [rememberMe, setRememberMe] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-
-  const demo = (profile, redirectBack = false) => {
-    const sessionId = uid();
-    commit(
-      (n) => {
-        n.sessions.unshift({
-          id: sessionId,
-          userId: profile.id,
-          deviceName: currentDeviceName,
-          lastUsedAt: new Date().toISOString(),
-          expiresAt: dateAfter(7),
-          isRevoked: false,
-        });
-        n.auditLogs.unshift({
-          id: uid(),
-          userName: profile.fullName || profile.name,
-          action: "LOGIN_SUCCESS",
-          at: new Date().toISOString(),
-          reason: `Đăng nhập (${profile.role}) trên ${currentDeviceName}`,
-        });
-      },
-      `Xin chào ${profile.fullName || profile.name}.`,
-    );
-    const u = loginDemo({ ...profile, sessionId });
-    const target =
-      redirectBack && location.state?.from?.pathname
-        ? location.state.from.pathname
-        : homeFor(u);
-    navigate(target, { replace: true });
-  };
-
-  const handleQuickDemo = (demoId) => {
-    setErrorMessage("");
-    const profile = db.users.find((u) => u.id === demoId);
-    if (!profile) {
-      setErrorMessage("Không tìm thấy tài khoản mẫu. Hãy khôi phục dữ liệu mẫu.");
-      return;
-    }
-    if (profile.isActive === false) {
-      setErrorMessage("Tài khoản mẫu này đang bị khóa.");
-      return;
-    }
-    demo(profile, false);
-  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -94,24 +43,8 @@ export default function LoginPage() {
 
     setIsLoading(true);
     try {
-      if (DEMO_MODE) {
-        const account = identifier.trim().toLowerCase();
-        const profile = db.users.find((u) =>
-          [u.username, u.email, u.phone, u.id?.replace("demo-", "")].some(
-            (value) => value && String(value).toLowerCase() === account,
-          ),
-        );
-        const expectedPassword = profile?.password || "123456";
-        if (!profile || password !== expectedPassword) {
-          throw new Error("Tài khoản hoặc mật khẩu không chính xác.");
-        }
-        if (profile.isActive === false) {
-          throw new Error("Tài khoản đã bị vô hiệu hóa.");
-        }
-        demo(profile, true);
-        return;
-      }
       const result = await login(identifier.trim(), password);
+      setNotice(`Xin chào ${result.user.fullName || result.user.name}.`);
       navigate(location.state?.from?.pathname || homeFor(result.user), {
         replace: true,
       });
@@ -243,7 +176,7 @@ export default function LoginPage() {
                   id="identifier"
                   name="identifier"
                   className="form-control border-start-0"
-                  placeholder="VD: admin, doctor, staff, patient..."
+                  placeholder="Nhập tên đăng nhập, email hoặc số điện thoại..."
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
                   autoComplete="username"
@@ -355,38 +288,6 @@ export default function LoginPage() {
             </button>
           </form>
 
-          {DEMO_MODE && (
-            <div className="clinic-demo-login">
-              <div className="d-flex align-items-center justify-content-between mb-2">
-                <span className="mono-label" style={{ color: "#1355b0" }}>
-                  ĐĂNG NHẬP NHANH (XEM THỬ)
-                </span>
-                <span className="mint-tag" style={{ padding: "3px 10px" }}>
-                  MK: 123456
-                </span>
-              </div>
-              <div className="clinic-demo-grid">
-                {DEMO_ROLES.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className="btn btn-light"
-                    onClick={() => handleQuickDemo(item.id)}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-              <p
-                className="mb-0 mt-2"
-                style={{ fontSize: "0.75rem", color: "#555", lineHeight: 1.5 }}
-              >
-                Hoặc nhập tài khoản: <code>admin</code>, <code>doctor</code>,{" "}
-                <code>staff</code>, <code>patient</code> (mật khẩu <code>123456</code>).
-              </p>
-            </div>
-          )}
-
           <p className="mt-3 mb-0 text-center" style={{ fontSize: "0.9rem", color: "#444" }}>
             Chưa có tài khoản? <Link to="/register">Đăng ký ngay</Link>
           </p>
@@ -402,11 +303,7 @@ export default function LoginPage() {
             }}
           >
             <ShieldCheck size={14} color="var(--color-primary-blue)" />
-            <span>
-              {DEMO_MODE
-                ? "Chế độ dữ liệu mẫu cục bộ · Dễ dàng chuyển sang API BE sau"
-                : "Phiên làm việc bảo mật tự động bằng Token Cookies"}
-            </span>
+            <span>Phiên làm việc bảo mật tự động bằng Token Cookies</span>
           </div>
         </div>
       </div>

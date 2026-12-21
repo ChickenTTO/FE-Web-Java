@@ -16,7 +16,8 @@ import {
   Field,
   AddButton,
 } from "../components/ClinicUI";
-import { today, dateAfter, dateVN, uid } from "../services/clinicStore";
+import { today, dateAfter, dateVN } from "../services/clinicStore";
+import { clinicApi } from "../services/clinicApi";
 
 const CATEGORY_OPTIONS = [
   "Chẩn đoán hình ảnh",
@@ -41,7 +42,7 @@ const EMPTY_FORM = {
 };
 
 export default function EquipmentManagement() {
-  const { db, commit } = useClinic();
+  const { db, setNotice } = useClinic();
   const { user } = useAuth();
   const items = db.equipment || [];
 
@@ -66,7 +67,7 @@ export default function EquipmentManagement() {
 
   const logTarget = items.find((e) => e.id === logTargetId);
 
-  function saveEquipment(e) {
+  async function saveEquipment(e) {
     e.preventDefault();
     setError("");
     const f = Object.fromEntries(new FormData(e.currentTarget));
@@ -77,130 +78,73 @@ export default function EquipmentManagement() {
       setError("Vui lòng điền đầy đủ Mã thiết bị, Tên, Phân loại và Phòng trang bị.");
       return;
     }
+    const payload = {
+      code: eqCode,
+      name,
+      category: f.category,
+      manufacturer: String(f.manufacturer || "").trim(),
+      room,
+      status: f.status || "Active",
+      lastMaintenance: f.lastMaintenance || today(),
+      nextMaintenance: f.nextMaintenance || dateAfter(90),
+      notes: String(f.notes || "").trim(),
+    };
     try {
-      commit(
-        (n) => {
-          n.equipment ||= [];
-          if (
-            n.equipment.some(
-              (x) => x.id !== editing.id && x.code.toUpperCase() === eqCode,
-            )
-          ) {
-            throw new Error("Mã thiết bị đã tồn tại trong hệ thống.");
-          }
-          const payload = {
-            ...editing,
-            id: editing.id || uid(),
-            code: eqCode,
-            name,
-            category: f.category,
-            manufacturer: String(f.manufacturer || "").trim(),
-            room,
-            status: f.status || "Active",
-            lastMaintenance: f.lastMaintenance || today(),
-            nextMaintenance: f.nextMaintenance || dateAfter(90),
-            notes: String(f.notes || "").trim(),
-            maintenanceLogs: editing.maintenanceLogs || [],
-          };
-          const idx = n.equipment.findIndex((x) => x.id === payload.id);
-          if (idx < 0) n.equipment.unshift(payload);
-          else n.equipment[idx] = payload;
-          n.auditLogs.unshift({
-            id: uid(),
-            userName: user?.fullName || user?.name || user?.username,
-            action: editing.id ? "EQUIPMENT_UPDATED" : "EQUIPMENT_CREATED",
-            at: new Date().toISOString(),
-            reason: `${eqCode} · ${name} (${payload.status})`,
-          });
-        },
-        editing.id ? "Đã cập nhật thiết bị y tế." : "Đã thêm thiết bị y tế mới.",
-      );
+      if (editing.id) {
+        await clinicApi.updateEquipment(editing.id, payload);
+        setNotice("Đã cập nhật thiết bị y tế.");
+      } else {
+        await clinicApi.createEquipment(payload);
+        setNotice("Đã thêm thiết bị y tế mới.");
+      }
       setEditing(null);
     } catch (err) {
-      setError(err.message);
+      setError(err.response?.data?.message || err.message);
     }
   }
 
-  function toggleStatus(item) {
+  async function toggleStatus(item) {
     const nextStatus = item.status === "Active" ? "Maintenance" : "Active";
-    commit(
-      (n) => {
-        const target = n.equipment.find((x) => x.id === item.id);
-        if (!target) return;
-        target.status = nextStatus;
-        target.maintenanceLogs ||= [];
-        target.maintenanceLogs.unshift({
-          id: uid(),
-          at: new Date().toISOString(),
-          technician: user?.fullName || user?.name || "Kỹ thuật viên",
-          summary:
-            nextStatus === "Maintenance"
-              ? "Chuyển trạng thái sang Đang bảo trì"
-              : "Hoàn tất bảo trì, đưa lại vào hoạt động",
-          status: nextStatus,
-        });
-        n.auditLogs.unshift({
-          id: uid(),
-          userName: user?.fullName || user?.name || user?.username,
-          action: "EQUIPMENT_MAINTENANCE",
-          at: new Date().toISOString(),
-          reason: `Đổi trạng thái ${item.code} sang ${nextStatus === "Active" ? "Đang hoạt động" : "Đang bảo trì"}`,
-        });
-      },
-      `Đã chuyển ${item.code} sang ${nextStatus === "Active" ? "Đang hoạt động" : "Đang bảo trì"}.`,
-    );
+    try {
+      await clinicApi.updateEquipmentStatus(item.id, nextStatus);
+      setNotice(
+        `Đã chuyển ${item.code} sang ${nextStatus === "Active" ? "Đang hoạt động" : "Đang bảo trì"}.`,
+      );
+    } catch (err) {
+      setError(err.response?.data?.message || err.message);
+    }
   }
 
-  function confirmDelete() {
+  async function confirmDelete() {
     if (!deleting) return;
-    commit(
-      (n) => {
-        n.equipment = n.equipment.filter((x) => x.id !== deleting.id);
-        n.auditLogs.unshift({
-          id: uid(),
-          userName: user?.fullName || user?.name || user?.username,
-          action: "EQUIPMENT_DELETED",
-          at: new Date().toISOString(),
-          reason: `Xóa thiết bị ${deleting.code} · ${deleting.name}`,
-        });
-      },
-      `Đã xóa thiết bị ${deleting.code}.`,
-    );
-    setDeleting(null);
+    try {
+      await clinicApi.deleteEquipment(deleting.id);
+      setNotice(`Đã xóa thiết bị ${deleting.code}.`);
+      setDeleting(null);
+    } catch (err) {
+      setError(err.response?.data?.message || err.message);
+    }
   }
 
-  function addMaintenanceLog(e) {
+  async function addMaintenanceLog(e) {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.currentTarget));
     const summary = String(f.summary || "").trim();
     const technician = String(f.technician || "").trim();
     if (!summary || !technician) return;
-    commit(
-      (n) => {
-        const target = n.equipment.find((x) => x.id === logTargetId);
-        if (!target) return;
-        target.status = f.status;
-        target.lastMaintenance = today();
-        if (f.nextMaintenance) target.nextMaintenance = f.nextMaintenance;
-        target.maintenanceLogs ||= [];
-        target.maintenanceLogs.unshift({
-          id: uid(),
-          at: new Date().toISOString(),
-          technician,
-          summary,
-          status: f.status,
-        });
-        n.auditLogs.unshift({
-          id: uid(),
-          userName: user?.fullName || user?.name || user?.username,
-          action: "EQUIPMENT_MAINTENANCE",
-          at: new Date().toISOString(),
-          reason: `Bảo trì ${target.code}: ${summary}`,
-        });
-      },
-      "Đã ghi nhận nhật ký bảo trì.",
-    );
-    e.currentTarget.reset();
+    const formEl = e.currentTarget;
+    try {
+      await clinicApi.addEquipmentMaintenanceLog(logTargetId, {
+        technician,
+        summary,
+        status: f.status,
+        nextMaintenance: f.nextMaintenance || undefined,
+      });
+      setNotice("Đã ghi nhận nhật ký bảo trì.");
+      formEl.reset();
+    } catch (err) {
+      setError(err.response?.data?.message || err.message);
+    }
   }
 
   return (

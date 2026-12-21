@@ -10,11 +10,10 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       proxy: env.VITE_DEMO_MODE === 'false' ? {
         '/api': {
-          target: env.API_PROXY_TARGET || 'https://covetable-unthreateningly-nia.ngrok-free.dev',
+          target: env.API_PROXY_TARGET || 'http://localhost:8082',
           changeOrigin: true,
-          secure: true,
+          secure: false,
           cookieDomainRewrite: '',
-          headers: { 'ngrok-skip-browser-warning': 'true' },
         },
       } : {},
     },

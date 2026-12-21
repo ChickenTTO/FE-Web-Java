@@ -3,7 +3,6 @@ import {
   Routes,
   Route,
   Navigate,
-  useLocation,
 } from "react-router-dom";
 import { useState, lazy, Suspense } from "react";
 import Navbar from "./components/Navbar";
@@ -12,7 +11,6 @@ import Sidebar from "./components/Sidebar";
 import Footer from "./components/Footer";
 import PageTransition from "./components/PageTransition";
 import ClinicDataBoundary from "./components/ClinicDataBoundary";
-import { useClinic } from "./contexts/ClinicContext";
 import HomePage from "./pages/HomePage";
 const EquipmentManagement = lazy(() => import("./pages/EquipmentManagement"));
 const LoginPage = lazy(() => import("./pages/LoginPage"));
@@ -49,8 +47,6 @@ function PublicLayout() {
 }
 function WorkspaceLayout() {
   const [open, setOpen] = useState(false);
-  const location = useLocation();
-  const { isDemo } = useClinic();
   return (
     <div className="app-shell">
       <Sidebar open={open} onClose={() => setOpen(false)} />
@@ -64,10 +60,6 @@ function WorkspaceLayout() {
       <div className="main-content">
         <AdminNavbar onMenu={() => setOpen(!open)} />
         <main className="page-wrapper">
-          {isDemo && <div className="clinic-demo-banner" key={location.pathname}>
-            <span className="clinic-demo-dot" />
-            BẢN XEM THỬ GIAO DIỆN · Dữ liệu mẫu lưu trên trình duyệt
-          </div>}
           <ClinicDataBoundary><PageTransition /></ClinicDataBoundary>
         </main>
       </div>

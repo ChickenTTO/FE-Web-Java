@@ -16,9 +16,17 @@ async function open(path) {
   await page.goto(root + path, { waitUntil: "domcontentloaded" });
   await page.locator(".clinic-page,.card-body").first().waitFor();
 }
+const ROLE_ACCOUNTS = {
+  "Quản trị viên": "admin",
+  "Bác sĩ": "doctor",
+  "Lễ tân / Kho": "staff",
+  "Bệnh nhân": "patient",
+};
 async function role(name) {
   await page.goto(root + "/login", { waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name, exact: true }).click();
+  await page.locator("#identifier").fill(ROLE_ACCOUNTS[name] || name);
+  await page.locator("#password").fill("123456");
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await page.locator(".clinic-page").waitFor();
 }
 async function check(path) {
